@@ -107,9 +107,17 @@
 
   document.addEventListener("click", function (event) {
     var target = event.target;
-    if (target && target.closest && target.closest("#add-cart-btn, .add-cart-btn")) {
+    if (!target || !target.closest) return;
+
+    if (target.closest("#add-cart-btn, .add-cart-btn")) {
       sendEvent("add_to_cart");
+      return;
     }
+
+    // This records only a click on a public WhatsApp contact link. It does not
+    // read message contents or claim that a conversation was started.
+    var whatsappLink = target.closest('a[href*="wa.me/"], a[href*="api.whatsapp.com/"]');
+    if (whatsappLink) sendEvent("whatsapp_click");
   }, true);
 
   document.addEventListener("submit", function (event) {
