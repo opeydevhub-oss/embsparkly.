@@ -15,12 +15,54 @@
     });
   }
 
-  function getUtm(name, maxLength) {
+  // Preserve campaign attribution while shoppers move between store pages.
+  // This stores only campaign tags, never customer details, and expires after 30 days.
+  var ATTRIBUTION_KEY = "emb_sparkly_growth_attribution_v1";
+  var ATTRIBUTION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+  function readStoredAttribution() {
     try {
-      return (new URLSearchParams(window.location.search).get(name) || "").trim().slice(0, maxLength) || null;
+      var stored = JSON.parse(window.localStorage.getItem(ATTRIBUTION_KEY) || "null");
+      if (!stored || !stored.savedAt || Date.now() - stored.savedAt > ATTRIBUTION_TTL_MS) return null;
+      return {
+        source: typeof stored.source === "string" ? stored.source.slice(0, 100) : null,
+        medium: typeof stored.medium === "string" ? stored.medium.slice(0, 100) : null,
+        campaign: typeof stored.campaign === "string" ? stored.campaign.slice(0, 120) : null
+      };
     } catch (error) {
       return null;
     }
+  }
+
+  function getTrackingAttribution() {
+    var params;
+    try {
+      params = new URLSearchParams(window.location.search);
+    } catch (error) {
+      return readStoredAttribution() || { source: null, medium: null, campaign: null };
+    }
+
+    var source = (params.get("utm_source") || "").trim().slice(0, 100);
+    var medium = (params.get("utm_medium") || "").trim().slice(0, 100);
+    var campaign = (params.get("utm_campaign") || "").trim().slice(0, 120);
+    var hasIncomingTags = Boolean(source || medium || campaign);
+
+    if (hasIncomingTags) {
+      var next = {
+        source: source || null,
+        medium: medium || null,
+        campaign: campaign || null,
+        savedAt: Date.now()
+      };
+      try {
+        window.localStorage.setItem(ATTRIBUTION_KEY, JSON.stringify(next));
+      } catch (error) {
+        // The current page can still be measured even when storage is blocked.
+      }
+      return { source: next.source, medium: next.medium, campaign: next.campaign };
+    }
+
+    return readStoredAttribution() || { source: null, medium: null, campaign: null };
   }
 
   function getReferrerHost() {
@@ -32,14 +74,15 @@
   }
 
   function sendEvent(eventName) {
+    var attribution = getTrackingAttribution();
     var payload = {
       event_key: makeEventKey(),
       event_name: eventName,
       page_path: window.location.pathname.slice(0, 240),
       referrer_host: getReferrerHost(),
-      source: getUtm("utm_source", 100),
-      medium: getUtm("utm_medium", 100),
-      campaign: getUtm("utm_campaign", 120),
+      source: attribution.source,
+      medium: attribution.medium,
+      campaign: attribution.campaign,
       device_category: window.innerWidth <= 767 ? "mobile" : (window.innerWidth <= 1024 ? "tablet" : "desktop")
     };
 

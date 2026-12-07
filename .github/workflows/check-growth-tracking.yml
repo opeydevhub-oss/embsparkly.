@@ -1,0 +1,23 @@
+name: Validate EMB SPARKLY growth tracker
+
+on:
+  push:
+    branches: [main, "feature/growth-utm-persistence-20261207"]
+    paths:
+      - "growth-tracking.js"
+      - ".github/workflows/check-growth-tracking.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check storefront growth tracker syntax
+        run: node --check growth-tracking.js
