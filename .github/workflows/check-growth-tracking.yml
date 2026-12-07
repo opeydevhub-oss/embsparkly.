@@ -6,6 +6,10 @@ on:
     paths:
       - "growth-tracking.js"
       - ".github/workflows/check-growth-tracking.yml"
+  pull_request:
+    paths:
+      - "growth-tracking.js"
+      - ".github/workflows/check-growth-tracking.yml"
   workflow_dispatch:
 
 permissions:
