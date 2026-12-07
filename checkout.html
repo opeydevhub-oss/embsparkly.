@@ -816,7 +816,22 @@
             delivery_method: shippingMethod,
             shipping_address: shippingAddress,
             phone: phone,
-            customer_notes: notes
+            customer_notes: notes,
+          attribution: (function () {
+            try {
+              var stored = JSON.parse(localStorage.getItem("emb_sparkly_growth_attribution_v1") || "null");
+              if (!stored || !stored.savedAt || Date.now() - stored.savedAt > 30 * 24 * 60 * 60 * 1000) {
+                return { utm_source: null, utm_medium: null, utm_campaign: null };
+              }
+              return {
+                utm_source: typeof stored.source === "string" ? stored.source.slice(0, 100) : null,
+                utm_medium: typeof stored.medium === "string" ? stored.medium.slice(0, 100) : null,
+                utm_campaign: typeof stored.campaign === "string" ? stored.campaign.slice(0, 120) : null
+              };
+            } catch (error) {
+              return { utm_source: null, utm_medium: null, utm_campaign: null };
+            }
+          })()
           }
         }
       );
