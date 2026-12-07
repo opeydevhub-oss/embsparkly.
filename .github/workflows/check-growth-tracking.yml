@@ -36,12 +36,12 @@ jobs:
           python - <<'PY'
           import pathlib, re
           html = pathlib.Path("checkout.html").read_text(encoding="utf-8")
-          pattern = re.compile(r"<script\\b([^>]*)>([\\s\\S]*?)</script>", re.I)
+          pattern = re.compile(r"<script\b([^>]*)>([\s\S]*?)</script>", re.I)
           scripts = []
           for attributes, body in pattern.findall(html):
-              if re.search(r"\\bsrc\\s*=", attributes, re.I):
+              if re.search(r"\bsrc\s*=", attributes, re.I):
                   continue
-              if re.search(r'type\\s*=\\s*["\\']application/ld\\+json["\\']', attributes, re.I):
+              if re.search(r'type\s*=\s*["\']application/ld\+json["\']', attributes, re.I):
                   continue
               if body.strip():
                   scripts.append(body)
