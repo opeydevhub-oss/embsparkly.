@@ -31,29 +31,18 @@ jobs:
           node-version: 22
       - name: Check storefront growth tracker syntax
         run: node --check growth-tracking.js
-      - name: Extract inline checkout scripts
+      - name: Check checkout inline JavaScript syntax
+        shell: bash
         run: |
-          python - <<'PY'
-          import pathlib, re
-          html = pathlib.Path("checkout.html").read_text(encoding="utf-8")
-          pattern = re.compile(r"<script\b([^>]*)>([\s\S]*?)</script>", re.I)
-          scripts = []
-          for attributes, body in pattern.findall(html):
-              if re.search(r"\bsrc\s*=", attributes, re.I):
-                  continue
-              if "application/ld+json" in attributes.lower():
-                  continue
-              if body.strip():
-                  scripts.append(body)
-          if not scripts:
-              raise SystemExit("No inline checkout scripts were found to validate.")
-          for index, body in enumerate(scripts, 1):
-              pathlib.Path(f"/tmp/checkout-inline-{index}.js").write_text(body, encoding="utf-8")
-          print(f"Extracted {len(scripts)} inline checkout script(s).")
-          PY
-      - name: Check checkout JavaScript syntax
-        run: |
-          for script in /tmp/checkout-inline-*.js; do
-            [ -f "$script" ] || continue
-            node --check "$script"
-          done
+          node <<'NODE'
+          const fs = require("node:fs");
+          const html = fs.readFileSync("checkout.html", "utf8");
+          const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)]
+            .map((match) => match[1].trim())
+            .filter(Boolean);
+          if (!scripts.length) throw new Error("No inline checkout scripts were found.");
+          scripts.forEach((script, index) => {
+            fs.writeFileSync("/tmp/checkout-inline-" + index + ".js", script);
+          });
+          NODE
+          for script in /tmp/checkout-inline-*.js; do node --check "$script"; done
