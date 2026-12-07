@@ -5,10 +5,16 @@ on:
     branches: [main, "feature/growth-utm-persistence-20261207"]
     paths:
       - "growth-tracking.js"
+      - "checkout.html"
+      - "supabase/functions/**"
+      - "supabase/migrations/**"
       - ".github/workflows/check-growth-tracking.yml"
   pull_request:
     paths:
       - "growth-tracking.js"
+      - "checkout.html"
+      - "supabase/functions/**"
+      - "supabase/migrations/**"
       - ".github/workflows/check-growth-tracking.yml"
   workflow_dispatch:
 
@@ -25,3 +31,18 @@ jobs:
           node-version: 22
       - name: Check storefront growth tracker syntax
         run: node --check growth-tracking.js
+      - name: Check checkout inline JavaScript syntax
+        shell: bash
+        run: |
+          node <<'NODE'
+          const fs = require("node:fs");
+          const html = fs.readFileSync("checkout.html", "utf8");
+          const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)]
+            .map((match) => match[1].trim())
+            .filter(Boolean);
+          if (!scripts.length) throw new Error("No inline checkout scripts were found.");
+          scripts.forEach((script, index) => {
+            fs.writeFileSync("/tmp/checkout-inline-" + index + ".js", script);
+          });
+          NODE
+          for script in /tmp/checkout-inline-*.js; do node --check "$script"; done
