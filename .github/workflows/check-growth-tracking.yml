@@ -41,7 +41,7 @@ jobs:
           for attributes, body in pattern.findall(html):
               if re.search(r"\bsrc\s*=", attributes, re.I):
                   continue
-              if re.search(r'type\s*=\s*["\']application/ld\+json["\']', attributes, re.I):
+              if "application/ld+json" in attributes.lower():
                   continue
               if body.strip():
                   scripts.append(body)
