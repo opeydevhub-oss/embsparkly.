@@ -767,7 +767,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 <style id="workspace-layout">
 
 /* Workspace structure only: inherit the admin dashboard's existing brand styling */
-#admin-main{display:none;grid-template-columns:238px minmax(0,1fr);align-items:start;gap:0;max-width:none;min-height:calc(100vh - 62px);padding:22px 26px 36px 0}
+#admin-main{display:none;grid-template-columns:238px minmax(0,1fr);align-items:start;gap:0;max-width:none;width:100%;min-width:0;min-height:calc(100vh - 62px);padding:22px 26px 36px 0}
+#admin-main > .tab-panel,.workspace-sidebar{min-width:0}
 .workspace-sidebar{position:sticky;top:84px;align-self:start;min-height:calc(100vh - 110px);padding:22px 14px 16px 20px;display:flex;flex-direction:column;gap:7px}
 .tab-bar{display:none!important}
 .tab-panel{grid-column:2;grid-row:1;max-width:none;width:100%;margin:0;padding:10px 18px 48px;display:none}
@@ -1025,6 +1026,15 @@ document.querySelectorAll("[data-open-module]").forEach(function(button){
       .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
   }
 
+  function safeHttpsUrl(value) {
+    try {
+      const url = new URL(String(value || ""), window.location.origin);
+      return url.protocol === "https:" ? url.href : "";
+    } catch (_) {
+      return "";
+    }
+  }
+
   async function getAdminToken() {
     const { data, error } = await supabaseClient.auth.getSession();
     if (error || !data || !data.session || !data.session.access_token) return null;
@@ -1092,7 +1102,7 @@ document.querySelectorAll("[data-open-module]").forEach(function(button){
     }
 
     gateScreen.style.display = "none";
-    adminMain.style.display = "block";
+    adminMain.style.display = "grid";
     loadProducts();
     loadOrders();
     loadStats();
@@ -1370,9 +1380,11 @@ document.querySelectorAll("[data-open-module]").forEach(function(button){
     const container = document.getElementById("color-rows");
     const row = document.createElement("div");
     row.className = "color-row";
+    const safeColorName = esc(name || "");
+    const safeColorHex = /^#[0-9a-fA-F]{6}$/.test(String(hex || "")) ? hex : "#0d2b26";
     row.innerHTML =
-      '<input type="text" placeholder="Color name (e.g. Emerald Green)" value="' + (name || "") + '">' +
-      '<input type="color" value="' + (hex || "#0d2b26") + '">' +
+      '<input type="text" placeholder="Color name (e.g. Emerald Green)" value="' + safeColorName + '">' +
+      '<input type="color" value="' + safeColorHex + '">' +
       '<button type="button" class="remove-color-btn">Remove</button>';
     row.querySelector(".remove-color-btn").addEventListener("click", function() {
       row.remove();
@@ -1440,20 +1452,23 @@ document.querySelectorAll("[data-open-module]").forEach(function(button){
     products.forEach(function(product) {
       const isLow = product.stock <= 2;
       const categoryName = product.categories ? product.categories.name : "Uncategorized";
+      const videoUrl = safeHttpsUrl(product.video_url);
+      const imageUrl = safeHttpsUrl(product.image_url);
+      const productId = esc(product.id);
       const row = document.createElement("div");
       row.className = "product-row" + (isLow ? " low-stock" : "");
       row.innerHTML = `
-        <label class="row-select"><input type="checkbox" class="product-check" value="${product.id}" aria-label="Select ${esc(product.name)}"></label>
-        ${product.video_url
-          ? '<video src="' + esc(product.video_url) + '" autoplay muted loop playsinline preload="metadata"></video>'
-          : (product.image_url ? '<img src="' + esc(product.image_url) + '" alt="' + esc(product.name) + '">' : '<div class="no-thumb">No image</div>')}
+        <label class="row-select"><input type="checkbox" class="product-check" value="${productId}" aria-label="Select ${esc(product.name)}"></label>
+        ${videoUrl
+          ? '<video src="' + esc(videoUrl) + '" autoplay muted loop playsinline preload="metadata"></video>'
+          : (imageUrl ? '<img src="' + esc(imageUrl) + '" alt="' + esc(product.name) + '">' : '<div class="no-thumb">No image</div>')}
         <div class="info">
           <h3>${esc(product.name)}</h3>
-          <p>$${Number(product.price).toFixed(2)} &middot; Stock: ${product.stock} &middot; ${esc(categoryName)} ${isLow ? '<span class="stock-badge">Low</span>' : ''} ${product.video_url ? '<span class="stock-badge">Video</span>' : ''}</p>
+          <p>$${Number(product.price).toFixed(2)} &middot; Stock: ${Number(product.stock) || 0} &middot; ${esc(categoryName)} ${isLow ? '<span class="stock-badge">Low</span>' : ''} ${videoUrl ? '<span class="stock-badge">Video</span>' : ''}</p>
         </div>
         <div class="row-actions">
-          <button class="edit-btn" data-id="${product.id}">Edit</button>
-          <button class="delete-btn" data-id="${product.id}">Delete</button>
+          <button class="edit-btn" data-id="${productId}">Edit</button>
+          <button class="delete-btn" data-id="${productId}">Delete</button>
         </div>
       `;
       listEl.appendChild(row);
@@ -1614,11 +1629,17 @@ document.querySelectorAll("[data-open-module]").forEach(function(button){
     const card = document.createElement("div");
     card.className = "order-card";
 
+    const allowedStatuses = ["pending", "processing", "shipped", "delivered", "cancelled"];
+    const status = allowedStatuses.includes(order.status) ? order.status : "pending";
+    const paymentStatus = String(order.payment_status || "").toLowerCase();
+    const paymentIsPaid = paymentStatus === "paid";
+    const canDelete = status === "pending" && paymentStatus === "unpaid";
+
     const itemsHtml = (order.order_items || []).map(function(item) {
       const product = item.products || {};
       const productName = product.name || "Deleted product";
-      const imgSrc = product.image_url || "";
-      const vidSrc = product.video_url || "";
+      const imgSrc = safeHttpsUrl(product.image_url);
+      const vidSrc = safeHttpsUrl(product.video_url);
       const imgHtml = imgSrc
         ? '<img src="' + esc(imgSrc) + '" alt="" class="order-item-thumb" data-img="' + esc(imgSrc) + '" data-video="' + esc(vidSrc) + '">'
         : '<div class="order-item-thumb no-thumb" data-img="" data-video="' + esc(vidSrc) + '">' + (vidSrc ? "Video" : "No photo") + '</div>';
@@ -1646,36 +1667,36 @@ document.querySelectorAll("[data-open-module]").forEach(function(button){
     const shortId = order.id.slice(0, 8);
     const dateStr = new Date(order.created_at).toLocaleDateString();
     const phone = order.phone ? order.phone.replace(/[^0-9]/g, "") : "";
-    const waMessage = encodeURIComponent(`Hi, this is E.M.B SPARKLY regarding your order #${shortId}. Current status: ${order.status}.`);
+    const waMessage = encodeURIComponent(`Hi, this is E.M.B SPARKLY regarding your order #${shortId}. Current status: ${status}.`);
     const waLink = phone ? `https://wa.me/${phone}?text=${waMessage}` : null;
 
     card.innerHTML = `
       <div class="order-card-top">
         <div>
           <div class="order-id">Order #${shortId} &middot; ${dateStr}</div>
-          <span class="status-pill status-${order.status}">${order.status}</span>
-          <span class="status-pill" style="background:${order.payment_status === "paid" ? "rgba(47,122,79,0.12);color:#2f7a4f;border:1px solid rgba(47,122,79,0.35);" : "rgba(181,133,15,0.12);color:#8a6d13;border:1px solid rgba(181,133,15,0.4);"}">${order.payment_status === "paid" ? "Paid" : "Unpaid"}</span>
+          <span class="status-pill status-${status}">${esc(status)}</span>
+          <span class="status-pill" style="background:${paymentIsPaid ? "rgba(47,122,79,0.12);color:#2f7a4f;border:1px solid rgba(47,122,79,0.35);" : "rgba(181,133,15,0.12);color:#8a6d13;border:1px solid rgba(181,133,15,0.4);"}">${esc(paymentStatus || "unknown")}</span>
           <span class="status-pill" style="background:${isPickup ? "rgba(201,162,39,0.15);color:#8a6d13;border:1px solid rgba(201,162,39,0.4);" : "rgba(13,43,38,0.08);color:#0d2b26;border:1px solid rgba(13,43,38,0.15);"}">${isPickup ? "Local Pickup" : "Delivery"}</span>
         </div>
         <div class="order-total">$${Number(order.total).toFixed(2)}</div>
       </div>
       <div class="order-items-list">${itemsHtml || "<div>No items recorded</div>"}</div>
       <div class="order-meta">
-        ${order.customer_email ? `<div>Email: ${order.customer_email}</div>` : ""}
-        ${order.phone ? `<div>Phone: ${order.phone}</div>` : ""}
-        ${order.shipping_address ? `<div>${isPickup ? "Pickup: " : "Ships to: "}${order.shipping_address}</div>` : ""}
-        ${order.customer_notes ? `<div>Note: ${order.customer_notes}</div>` : ""}
+        ${order.customer_email ? `<div>Email: ${esc(order.customer_email)}</div>` : ""}
+        ${order.phone ? `<div>Phone: ${esc(order.phone)}</div>` : ""}
+        ${order.shipping_address ? `<div>${isPickup ? "Pickup: " : "Ships to: "}${esc(order.shipping_address)}</div>` : ""}
+        ${order.customer_notes ? `<div>Note: ${esc(order.customer_notes)}</div>` : ""}
       </div>
       <div class="order-actions">
-        <select data-order-id="${order.id}" class="status-select">
-          <option value="pending" ${order.status === "pending" ? "selected" : ""}>Pending</option>
-          <option value="processing" ${order.status === "processing" ? "selected" : ""}>Processing</option>
-          <option value="shipped" ${order.status === "shipped" ? "selected" : ""}>Shipped</option>
-          <option value="delivered" ${order.status === "delivered" ? "selected" : ""}>Delivered</option>
-          <option value="cancelled" ${order.status === "cancelled" ? "selected" : ""}>Cancelled</option>
+        <select data-order-id="${esc(order.id)}" class="status-select">
+          <option value="pending" ${status === "pending" ? "selected" : ""}>Pending</option>
+          <option value="processing" ${status === "processing" ? "selected" : ""}>Processing</option>
+          <option value="shipped" ${status === "shipped" ? "selected" : ""}>Shipped</option>
+          <option value="delivered" ${status === "delivered" ? "selected" : ""}>Delivered</option>
+          <option value="cancelled" ${status === "cancelled" ? "selected" : ""}>Cancelled</option>
         </select>
-        ${waLink ? `<a href="${waLink}" target="_blank" class="whatsapp-btn">Notify on WhatsApp</a>` : ""}
-        <button class="delete-btn order-delete-btn" data-id="${order.id}">Delete Permanently</button>
+        ${waLink ? `<a href="${esc(waLink)}" target="_blank" rel="noopener noreferrer" class="whatsapp-btn">Notify on WhatsApp</a>` : ""}
+        ${canDelete ? `<button type="button" class="delete-btn order-delete-btn" data-id="${esc(order.id)}">Delete unpaid order</button>` : ""}
       </div>
     `;
 
@@ -1698,17 +1719,26 @@ document.querySelectorAll("[data-open-module]").forEach(function(button){
     });
 
     const delBtn = card.querySelector(".order-delete-btn");
-    delBtn.addEventListener("click", async function() {
-      if (!confirm("Delete order #" + shortId + " PERMANENTLY? This removes the order and its items forever.")) return;
-      try {
-        const { error } = await supabaseClient.rpc("admin_delete_order", { p_order_id: order.id });
-        if (error) throw error;
-        loadOrders();
-        loadStats();
-      } catch (err) {
-        alert("Delete failed: " + (err.message || "unknown error") + "\n\nOpen browser console (F12) for details.");
-      }
-    });
+    if (delBtn && canDelete) {
+      delBtn.addEventListener("click", async function() {
+        if (!confirm("Delete pending unpaid order #" + shortId + "? This permanently removes the order and its items. Paid or processed orders cannot be deleted.")) return;
+        delBtn.disabled = true;
+        delBtn.textContent = "Deleting...";
+        try {
+          const { error } = await supabaseClient.rpc("admin_delete_order", { p_order_id: order.id });
+          if (error) throw error;
+          await loadOrders();
+          await loadStats();
+        } catch (err) {
+          console.error("Order deletion failed:", err);
+          alert("Delete failed: " + (err.message || "unknown error"));
+          if (delBtn.isConnected) {
+            delBtn.disabled = false;
+            delBtn.textContent = "Delete unpaid order";
+          }
+        }
+      });
+    }
 
     return card;
   }
