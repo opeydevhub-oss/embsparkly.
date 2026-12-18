@@ -25,7 +25,7 @@ jobs:
 
           path = pathlib.Path("admin.html")
           html = path.read_text(encoding="utf-8-sig")
-          scripts = re.findall(r"<script\\b[^>]*>(.*?)</script\\s*>", html, re.I | re.S)
+          scripts = re.findall(r"<script\b[^>]*>(.*?)</script\s*>", html, re.I | re.S)
           if not scripts:
               print("No inline script blocks found in admin.html")
               sys.exit(1)
